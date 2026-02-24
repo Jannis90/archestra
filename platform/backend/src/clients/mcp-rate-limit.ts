@@ -1,7 +1,7 @@
 import { isRateLimited, type RateLimitEntry } from "@/agents/utils";
 import { type AllowedCacheKey, CacheKey, cacheManager } from "@/cache-manager";
 import logger from "@/logging";
-import { LimitModel } from "@/models";
+import { AgentModel, LimitModel } from "@/models";
 import { reportMcpRateLimitRejection } from "@/observability/metrics/mcp";
 import type { Limit } from "@/types";
 
@@ -61,10 +61,14 @@ export async function checkMcpRateLimits(params: {
             ? `tool '${toolName}' on MCP server '${mcpServerName}'`
             : `MCP server '${mcpServerName}'`;
 
+        // Look up agent name for human-readable metric labels (only on rejection path)
+        const agent = await AgentModel.findById(agentId);
+        const agentName = agent?.name ?? agentId;
+
         // Report metric
         reportMcpRateLimitRejection({
           agentId,
-          agentName: agentId,
+          agentName,
           mcpServerName,
           toolName,
           limitType: limit.limitType,
@@ -136,16 +140,22 @@ function filterMatchingMcpLimits(
 
 function formatWindowSeconds(seconds: number): string {
   if (seconds < 60) return `${seconds} second${seconds !== 1 ? "s" : ""}`;
-  const minutes = seconds / 60;
-  if (minutes < 60) return `${minutes} minute${minutes !== 1 ? "s" : ""}`;
-  const hours = minutes / 60;
-  if (hours < 24) return `${hours} hour${hours !== 1 ? "s" : ""}`;
-  const days = hours / 24;
-  if (days < 7) return `${days} day${days !== 1 ? "s" : ""}`;
-  if (days < 30) {
-    const weeks = Math.round(days / 7);
+  if (seconds < 3600) {
+    const minutes = Math.floor(seconds / 60);
+    return `${minutes} minute${minutes !== 1 ? "s" : ""}`;
+  }
+  if (seconds < 86400) {
+    const hours = Math.floor(seconds / 3600);
+    return `${hours} hour${hours !== 1 ? "s" : ""}`;
+  }
+  if (seconds < 604800) {
+    const days = Math.floor(seconds / 86400);
+    return `${days} day${days !== 1 ? "s" : ""}`;
+  }
+  if (seconds < 2592000) {
+    const weeks = Math.round(seconds / 604800);
     return `${weeks} week${weeks !== 1 ? "s" : ""}`;
   }
-  const months = Math.round(days / 30);
+  const months = Math.round(seconds / 2592000);
   return `${months} month${months !== 1 ? "s" : ""}`;
 }

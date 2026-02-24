@@ -2,7 +2,7 @@
 
 import type { archestraApiTypes } from "@shared";
 import { Edit, Plus, Save, Settings, Trash2, X } from "lucide-react";
-import { useCallback, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import type { CatalogItem } from "@/app/mcp-catalog/_parts/mcp-server-card";
 import {
   AlertDialog,
@@ -55,6 +55,7 @@ import {
 type LimitData = archestraApiTypes.GetLimitsResponses["200"][number];
 type ProfileData = archestraApiTypes.GetAllAgentsResponses["200"][number];
 type UsageStatus = "safe" | "warning" | "danger";
+type McpLimitType = "mcp_server_calls" | "tool_calls";
 
 const WINDOW_PRESETS = [
   { label: "1 minute", value: 60 },
@@ -68,10 +69,8 @@ function formatWindowSeconds(windowSeconds: number): string {
   const preset = WINDOW_PRESETS.find((p) => p.value === windowSeconds);
   if (preset) return preset.label;
   if (windowSeconds < 60) return `${windowSeconds}s`;
-  const minutes = windowSeconds / 60;
-  if (minutes < 60) return `${minutes}m`;
-  const hours = minutes / 60;
-  return `${hours}h`;
+  if (windowSeconds < 3600) return `${Math.floor(windowSeconds / 60)}m`;
+  return `${Math.floor(windowSeconds / 3600)}h`;
 }
 
 function McpLimitInlineForm({
@@ -80,18 +79,18 @@ function McpLimitInlineForm({
   onCancel,
   profiles,
   mcpServers,
-  getProfilesWithMcpLimit,
 }: {
   initialData?: LimitData;
   onSave: (data: archestraApiTypes.CreateLimitData["body"]) => void;
   onCancel: () => void;
   profiles: ProfileData[];
   mcpServers: CatalogItem[];
-  getProfilesWithMcpLimit: (mcpServerName?: string) => string[];
 }) {
   const [formData, setFormData] = useState({
     entityId: initialData?.entityId || "",
+    limitType: (initialData?.limitType as McpLimitType) || "mcp_server_calls",
     mcpServerName: initialData?.mcpServerName || "",
+    toolName: initialData?.toolName || "",
     limitValue: initialData?.limitValue?.toString() || "",
     windowSeconds: initialData?.windowSeconds?.toString() || "3600",
   });
@@ -107,9 +106,12 @@ function McpLimitInlineForm({
       onSave({
         entityType: "agent",
         entityId: formData.entityId,
-        limitType: "mcp_server_calls",
+        limitType: formData.limitType,
         limitValue,
         mcpServerName: formData.mcpServerName,
+        ...(formData.limitType === "tool_calls" && {
+          toolName: formData.toolName,
+        }),
         windowSeconds,
       });
     },
@@ -122,11 +124,12 @@ function McpLimitInlineForm({
     !Number.isNaN(Number.parseInt(formData.limitValue, 10)) &&
     formData.mcpServerName &&
     formData.windowSeconds &&
-    formData.entityId;
+    formData.entityId &&
+    (formData.limitType === "mcp_server_calls" || formData.toolName);
 
   return (
     <tr className="border-b">
-      <td colSpan={6} className="p-4 bg-muted/30">
+      <td colSpan={7} className="p-4 bg-muted/30">
         <form
           onSubmit={handleSubmit}
           className="flex flex-wrap items-center gap-4"
@@ -141,7 +144,7 @@ function McpLimitInlineForm({
                 setFormData({ ...formData, entityId: value })
               }
             >
-              <SelectTrigger className="w-56">
+              <SelectTrigger className="w-48">
                 <SelectValue placeholder="Select a profile" />
               </SelectTrigger>
               <SelectContent>
@@ -150,23 +153,36 @@ function McpLimitInlineForm({
                     No profiles available
                   </div>
                 ) : (
-                  profiles.map((profile) => {
-                    const isDisabled =
-                      formData.mcpServerName &&
-                      getProfilesWithMcpLimit(formData.mcpServerName).includes(
-                        profile.id,
-                      );
-                    return (
-                      <SelectItem
-                        key={profile.id}
-                        value={profile.id}
-                        disabled={Boolean(isDisabled)}
-                      >
-                        {profile.name}
-                      </SelectItem>
-                    );
-                  })
+                  profiles.map((profile) => (
+                    <SelectItem key={profile.id} value={profile.id}>
+                      {profile.name}
+                    </SelectItem>
+                  ))
                 )}
+              </SelectContent>
+            </Select>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <Label htmlFor="limitType" className="text-sm whitespace-nowrap">
+              Type
+            </Label>
+            <Select
+              value={formData.limitType}
+              onValueChange={(value) =>
+                setFormData({
+                  ...formData,
+                  limitType: value as McpLimitType,
+                  toolName: "",
+                })
+              }
+            >
+              <SelectTrigger className="w-36">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="mcp_server_calls">Per Server</SelectItem>
+                <SelectItem value="tool_calls">Per Tool</SelectItem>
               </SelectContent>
             </Select>
           </div>
@@ -181,8 +197,8 @@ function McpLimitInlineForm({
                 setFormData({ ...formData, mcpServerName: value })
               }
             >
-              <SelectTrigger className="w-48">
-                <SelectValue placeholder="Select an MCP server" />
+              <SelectTrigger className="w-44">
+                <SelectValue placeholder="Select server" />
               </SelectTrigger>
               <SelectContent>
                 {mcpServers.length === 0 ? (
@@ -190,26 +206,33 @@ function McpLimitInlineForm({
                     No MCP servers available
                   </div>
                 ) : (
-                  mcpServers.map((server) => {
-                    const isDisabled =
-                      formData.entityId &&
-                      getProfilesWithMcpLimit(server.name).includes(
-                        formData.entityId,
-                      );
-                    return (
-                      <SelectItem
-                        key={server.id}
-                        value={server.name}
-                        disabled={Boolean(isDisabled)}
-                      >
-                        {server.name}
-                      </SelectItem>
-                    );
-                  })
+                  mcpServers.map((server) => (
+                    <SelectItem key={server.id} value={server.name}>
+                      {server.name}
+                    </SelectItem>
+                  ))
                 )}
               </SelectContent>
             </Select>
           </div>
+
+          {formData.limitType === "tool_calls" && (
+            <div className="flex items-center gap-2">
+              <Label htmlFor="toolName" className="text-sm whitespace-nowrap">
+                Tool
+              </Label>
+              <Input
+                id="toolName"
+                type="text"
+                value={formData.toolName}
+                onChange={(e) =>
+                  setFormData({ ...formData, toolName: e.target.value })
+                }
+                placeholder="e.g. server__tool_name"
+                className="w-48"
+              />
+            </div>
+          )}
 
           <div className="flex items-center gap-2">
             <Label
@@ -224,7 +247,7 @@ function McpLimitInlineForm({
                 setFormData({ ...formData, windowSeconds: value })
               }
             >
-              <SelectTrigger className="w-36">
+              <SelectTrigger className="w-32">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -259,7 +282,7 @@ function McpLimitInlineForm({
               placeholder="e.g. 1,000"
               min="1"
               required
-              className="w-32"
+              className="w-28"
             />
           </div>
 
@@ -294,7 +317,6 @@ function McpLimitRow({
   profiles,
   mcpServers,
   getProfileName,
-  getProfilesWithMcpLimit,
 }: {
   limit: LimitData;
   isEditing: boolean;
@@ -305,7 +327,6 @@ function McpLimitRow({
   profiles: ProfileData[];
   mcpServers: CatalogItem[];
   getProfileName: (limit: LimitData) => string;
-  getProfilesWithMcpLimit: (mcpServerName?: string) => string[];
 }) {
   if (isEditing) {
     return (
@@ -315,7 +336,6 @@ function McpLimitRow({
         onCancel={onCancel}
         profiles={profiles}
         mcpServers={mcpServers}
-        getProfilesWithMcpLimit={getProfilesWithMcpLimit}
       />
     );
   }
@@ -325,6 +345,11 @@ function McpLimitRow({
   let status: UsageStatus = "safe";
   if (percentage >= 90) status = "danger";
   else if (percentage >= 75) status = "warning";
+
+  const limitTarget =
+    limit.limitType === "tool_calls" && limit.toolName
+      ? limit.toolName
+      : limit.mcpServerName || "-";
 
   return (
     <tr className="border-b hover:bg-muted/30">
@@ -348,8 +373,13 @@ function McpLimitRow({
       <td className="p-4 text-sm text-muted-foreground">
         {getProfileName(limit)}
       </td>
-      <td className="p-4 text-sm text-muted-foreground">
-        {limit.mcpServerName || "-"}
+      <td className="p-4 text-sm">
+        <Badge variant="outline">
+          {limit.limitType === "tool_calls" ? "Per Tool" : "Per Server"}
+        </Badge>
+      </td>
+      <td className="p-4 text-sm text-muted-foreground font-mono">
+        {limitTarget}
       </td>
       <td className="p-4 text-sm text-muted-foreground">
         {limit.windowSeconds ? formatWindowSeconds(limit.windowSeconds) : "-"}
@@ -425,24 +455,23 @@ export default function McpRateLimitsPage() {
   const [editingLimitId, setEditingLimitId] = useState<string | null>(null);
   const [isAdding, setIsAdding] = useState(false);
 
-  const { data: limits = [], isLoading } = useLimits({
-    limitType: "mcp_server_calls",
-  });
+  const { data: allLimits = [], isLoading } = useLimits();
   const { data: mcpServers = [] } = useInternalMcpCatalog();
   const { data: profiles = [] } = useProfiles();
+
+  // Filter to only MCP-related limits (mcp_server_calls and tool_calls)
+  const limits = useMemo(
+    () =>
+      allLimits.filter(
+        (l) =>
+          l.limitType === "mcp_server_calls" || l.limitType === "tool_calls",
+      ),
+    [allLimits],
+  );
 
   const deleteLimit = useDeleteLimit();
   const createLimit = useCreateLimit();
   const updateLimit = useUpdateLimit();
-
-  const getProfilesWithMcpLimit = useCallback(
-    (mcpServerName?: string) => {
-      return limits
-        .filter((limit) => limit.mcpServerName === mcpServerName)
-        .map((limit) => limit.entityId);
-    },
-    [limits],
-  );
 
   const getProfileName = useCallback(
     (limit: LimitData) => {
@@ -496,9 +525,9 @@ export default function McpRateLimitsPage() {
             <div>
               <CardTitle className="text-xl">MCP Rate Limits</CardTitle>
               <CardDescription>
-                Rate limits for MCP server tool calls per profile. Limits use a
-                sliding window to control the number of calls within a time
-                period.
+                Rate limits for MCP tool calls per profile. Limits can be
+                applied per MCP server or per individual tool using a sliding
+                window.
               </CardDescription>
             </div>
             <PermissionButton
@@ -528,7 +557,8 @@ export default function McpRateLimitsPage() {
                 <TableRow>
                   <TableHead>Status</TableHead>
                   <TableHead>Profile</TableHead>
-                  <TableHead>MCP Server</TableHead>
+                  <TableHead>Type</TableHead>
+                  <TableHead>Target</TableHead>
                   <TableHead>Window</TableHead>
                   <TableHead>Usage</TableHead>
                   <TableHead>Actions</TableHead>
@@ -541,13 +571,12 @@ export default function McpRateLimitsPage() {
                     onCancel={handleCancel}
                     profiles={profiles}
                     mcpServers={mcpServers}
-                    getProfilesWithMcpLimit={getProfilesWithMcpLimit}
                   />
                 )}
                 {limits.length === 0 && !isAdding ? (
                   <TableRow>
                     <TableCell
-                      colSpan={6}
+                      colSpan={7}
                       className="text-center py-8 text-muted-foreground"
                     >
                       <Settings className="h-8 w-8 mx-auto mb-2 opacity-50" />
@@ -570,7 +599,6 @@ export default function McpRateLimitsPage() {
                       profiles={profiles}
                       mcpServers={mcpServers}
                       getProfileName={getProfileName}
-                      getProfilesWithMcpLimit={getProfilesWithMcpLimit}
                     />
                   ))
                 )}

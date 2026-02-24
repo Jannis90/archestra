@@ -286,8 +286,7 @@ export function ConversationSearchPalette({
     (conversationId: string) => {
       const conv = conversations.find((c) => c.id === conversationId);
       if (!conv) return;
-      const isPinned = !!conv.pinnedAt;
-      pinMutation.mutate({ id: conversationId, pinned: !isPinned });
+      pinMutation.mutate({ id: conversationId, pinned: !conv.pinnedAt });
     },
     [pinMutation, conversations],
   );
@@ -298,17 +297,9 @@ export function ConversationSearchPalette({
 
     const handleKeyDown = (e: KeyboardEvent) => {
       // In cmdk, the input always retains focus even during arrow-key navigation.
-      // Only intercept shortcut keys when the search input is empty (browse mode).
+      // Only intercept shortcuts when the search input is empty (browse mode).
       // When the user is typing a search query, let keys pass through normally.
       if (searchQuery) return;
-
-      // 'p' for pin/unpin when conversation is selected
-      if (e.key === SHORTCUT_PIN.key && selectedValue?.startsWith("conv-")) {
-        e.preventDefault();
-        e.stopPropagation();
-        const conversationId = selectedValue.substring(5);
-        handlePinConversation(conversationId);
-      }
 
       // 'd' for delete when conversation is selected
       if (e.key === SHORTCUT_DELETE.key && selectedValue?.startsWith("conv-")) {
@@ -321,6 +312,14 @@ export function ConversationSearchPalette({
         } else {
           setIsPendingDeletion(conversationId);
         }
+      }
+
+      // 'p' for pin/unpin when conversation is selected
+      if (e.key === SHORTCUT_PIN.key && selectedValue?.startsWith("conv-")) {
+        e.preventDefault();
+        e.stopPropagation();
+        const conversationId = selectedValue.substring(5);
+        handlePinConversation(conversationId);
       }
     };
 
@@ -411,14 +410,17 @@ export function ConversationSearchPalette({
     </div>
   );
 
-  const renderConversationItem = (conv: (typeof conversations)[number]) => {
+  const renderConversationItem = (
+    conv: (typeof conversations)[number],
+    showPinIcon = false,
+  ) => {
     const isSearchActive = debouncedSearch.trim().length > 0;
     const displayTitle = getConversationDisplayTitle(conv.title, conv.messages);
     const preview = isSearchActive
       ? getPreviewText(conv.messages, debouncedSearch)
       : "";
     const isPending = isPendingDeletion === conv.id;
-    const isPinned = !!conv.pinnedAt;
+    const IconComponent = showPinIcon ? Pin : MessageCircle;
 
     return (
       <CommandItem
@@ -428,11 +430,7 @@ export function ConversationSearchPalette({
         className="flex flex-col items-start gap-1.5 px-3 py-2.5 cursor-pointer aria-selected:bg-accent rounded-sm w-full relative"
       >
         <div className="flex items-start gap-2 w-full min-w-0">
-          {isPinned ? (
-            <Pin className="h-4 w-4 shrink-0 text-muted-foreground" />
-          ) : (
-            <MessageCircle className="h-4 w-4 shrink-0 text-muted-foreground" />
-          )}
+          <IconComponent className="h-4 w-4 shrink-0 text-muted-foreground" />
           <span className="text-sm flex-1 min-w-0 break-words leading-snug line-clamp-2">
             {displayTitle}
           </span>
@@ -441,7 +439,7 @@ export function ConversationSearchPalette({
               variant="destructive"
               className="absolute right-3 top-2.5 text-[10px] shadow-sm animate-in fade-in zoom-in duration-200"
             >
-              Press &quot;{SHORTCUT_DELETE.label}&quot; to confirm
+              Press "{SHORTCUT_DELETE.label}" to confirm
             </Badge>
           )}
         </div>
@@ -555,7 +553,7 @@ export function ConversationSearchPalette({
                 {groupedConversations.pinned.length > 0 && (
                   <CommandGroup heading="Pinned">
                     {groupedConversations.pinned.map((conv) =>
-                      renderConversationItem(conv),
+                      renderConversationItem(conv, true),
                     )}
                   </CommandGroup>
                 )}
@@ -626,7 +624,7 @@ export function ConversationSearchPalette({
             <kbd className="inline-flex h-5 min-w-[20px] items-center justify-center rounded bg-muted px-1.5 font-sans text-[10px] font-medium text-muted-foreground border border-border/50">
               {SHORTCUT_PIN.label}
             </kbd>
-            <span className="text-muted-foreground/70">Pin Chat</span>
+            <span className="text-muted-foreground/70">Pin / Unpin Chat</span>
           </div>
           <div className="flex items-center gap-2">
             <kbd className="inline-flex h-5 min-w-[20px] items-center justify-center rounded bg-muted px-1.5 font-sans text-[10px] font-medium text-muted-foreground border border-border/50">

@@ -43,6 +43,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { useProfiles } from "@/lib/agent.query";
 import { useInternalMcpCatalog } from "@/lib/internal-mcp-catalog.query";
 import {
   useCreateLimit,
@@ -50,27 +51,24 @@ import {
   useLimits,
   useUpdateLimit,
 } from "@/lib/limits.query";
-import { useOrganization } from "@/lib/organization.query";
-import { useTeams } from "@/lib/team.query";
 
 type LimitData = archestraApiTypes.GetLimitsResponses["200"][number];
-type TeamData = archestraApiTypes.GetTeamsResponses["200"][number];
+type ProfileData = archestraApiTypes.GetAllAgentsResponses["200"][number];
 type UsageStatus = "safe" | "warning" | "danger";
 
 const WINDOW_PRESETS = [
-  { label: "1 minute", value: 60_000 },
-  { label: "1 hour", value: 3_600_000 },
-  { label: "1 day", value: 86_400_000 },
-  { label: "1 week", value: 604_800_000 },
-  { label: "1 month", value: 2_592_000_000 },
+  { label: "1 minute", value: 60 },
+  { label: "1 hour", value: 3_600 },
+  { label: "1 day", value: 86_400 },
+  { label: "1 week", value: 604_800 },
+  { label: "1 month", value: 2_592_000 },
 ] as const;
 
-function formatWindowMs(windowMs: number): string {
-  const preset = WINDOW_PRESETS.find((p) => p.value === windowMs);
+function formatWindowSeconds(windowSeconds: number): string {
+  const preset = WINDOW_PRESETS.find((p) => p.value === windowSeconds);
   if (preset) return preset.label;
-  const seconds = windowMs / 1000;
-  if (seconds < 60) return `${seconds}s`;
-  const minutes = seconds / 60;
+  if (windowSeconds < 60) return `${windowSeconds}s`;
+  const minutes = windowSeconds / 60;
   if (minutes < 60) return `${minutes}m`;
   const hours = minutes / 60;
   return `${hours}h`;
@@ -80,53 +78,51 @@ function McpLimitInlineForm({
   initialData,
   onSave,
   onCancel,
-  teams,
+  profiles,
   mcpServers,
-  hasOrganizationMcpLimit,
-  getTeamsWithMcpLimits,
-  organizationId,
+  getProfilesWithMcpLimit,
 }: {
   initialData?: LimitData;
   onSave: (data: archestraApiTypes.CreateLimitData["body"]) => void;
   onCancel: () => void;
-  teams: TeamData[];
+  profiles: ProfileData[];
   mcpServers: CatalogItem[];
-  hasOrganizationMcpLimit: (mcpServerName?: string) => boolean;
-  getTeamsWithMcpLimits: (mcpServerName?: string) => string[];
-  organizationId: string;
+  getProfilesWithMcpLimit: (mcpServerName?: string) => string[];
 }) {
   const [formData, setFormData] = useState({
-    entityType:
-      (initialData?.entityType as "organization" | "team") || "organization",
     entityId: initialData?.entityId || "",
     mcpServerName: initialData?.mcpServerName || "",
     limitValue: initialData?.limitValue?.toString() || "",
-    windowMs: initialData?.windowMs?.toString() || "3600000",
+    windowSeconds: initialData?.windowSeconds?.toString() || "3600",
   });
 
   const handleSubmit = useCallback(
     (e: React.FormEvent) => {
       e.preventDefault();
+      const limitValue = Number.parseInt(formData.limitValue, 10);
+      const windowSeconds = Number.parseInt(formData.windowSeconds, 10);
+      if (Number.isNaN(limitValue) || limitValue <= 0) return;
+      if (Number.isNaN(windowSeconds) || windowSeconds <= 0) return;
+
       onSave({
-        entityType: formData.entityType,
-        entityId:
-          formData.entityType === "organization"
-            ? organizationId
-            : formData.entityId,
+        entityType: "agent",
+        entityId: formData.entityId,
         limitType: "mcp_server_calls",
-        limitValue: parseInt(formData.limitValue, 10),
+        limitValue,
         mcpServerName: formData.mcpServerName,
-        windowMs: parseInt(formData.windowMs, 10),
+        windowSeconds,
       });
     },
-    [formData, onSave, organizationId],
+    [formData, onSave],
   );
 
   const isValid =
     formData.limitValue &&
+    Number.parseInt(formData.limitValue, 10) > 0 &&
+    !Number.isNaN(Number.parseInt(formData.limitValue, 10)) &&
     formData.mcpServerName &&
-    formData.windowMs &&
-    (formData.entityType === "organization" || formData.entityId);
+    formData.windowSeconds &&
+    formData.entityId;
 
   return (
     <tr className="border-b">
@@ -136,61 +132,44 @@ function McpLimitInlineForm({
           className="flex flex-wrap items-center gap-4"
         >
           <div className="flex items-center gap-2">
-            <Label htmlFor="entityType" className="text-sm whitespace-nowrap">
-              Apply To
+            <Label htmlFor="profile" className="text-sm whitespace-nowrap">
+              Profile
             </Label>
             <Select
-              value={formData.entityType}
+              value={formData.entityId}
               onValueChange={(value) =>
-                setFormData({
-                  ...formData,
-                  entityType: value as "organization" | "team",
-                  entityId: "",
-                })
+                setFormData({ ...formData, entityId: value })
               }
             >
-              <SelectTrigger className="w-48">
-                <SelectValue />
+              <SelectTrigger className="w-56">
+                <SelectValue placeholder="Select a profile" />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="organization">
-                  The whole organization
-                </SelectItem>
-                <SelectItem value="team">Team</SelectItem>
+                {profiles.length === 0 ? (
+                  <div className="px-2 py-1.5 text-sm text-muted-foreground">
+                    No profiles available
+                  </div>
+                ) : (
+                  profiles.map((profile) => {
+                    const isDisabled =
+                      formData.mcpServerName &&
+                      getProfilesWithMcpLimit(formData.mcpServerName).includes(
+                        profile.id,
+                      );
+                    return (
+                      <SelectItem
+                        key={profile.id}
+                        value={profile.id}
+                        disabled={Boolean(isDisabled)}
+                      >
+                        {profile.name}
+                      </SelectItem>
+                    );
+                  })
+                )}
               </SelectContent>
             </Select>
           </div>
-
-          {formData.entityType === "team" && (
-            <div className="flex items-center gap-2">
-              <Label htmlFor="team" className="text-sm whitespace-nowrap">
-                Team
-              </Label>
-              <Select
-                value={formData.entityId}
-                onValueChange={(value) =>
-                  setFormData({ ...formData, entityId: value })
-                }
-              >
-                <SelectTrigger className="w-48">
-                  <SelectValue placeholder="Select a team" />
-                </SelectTrigger>
-                <SelectContent>
-                  {teams.length === 0 ? (
-                    <div className="px-2 py-1.5 text-sm text-muted-foreground">
-                      No teams available
-                    </div>
-                  ) : (
-                    teams.map((team) => (
-                      <SelectItem key={team.id} value={team.id}>
-                        {team.name}
-                      </SelectItem>
-                    ))
-                  )}
-                </SelectContent>
-              </Select>
-            </div>
-          )}
 
           <div className="flex items-center gap-2">
             <Label htmlFor="mcpServer" className="text-sm whitespace-nowrap">
@@ -213,15 +192,10 @@ function McpLimitInlineForm({
                 ) : (
                   mcpServers.map((server) => {
                     const isDisabled =
-                      (formData.entityType === "organization" &&
-                        hasOrganizationMcpLimit(server.name)) ||
-                      (formData.entityType === "team" &&
-                        formData.entityId &&
-                        formData.entityId.trim() !== "" &&
-                        getTeamsWithMcpLimits(server.name)?.includes(
-                          formData.entityId,
-                        ));
-
+                      formData.entityId &&
+                      getProfilesWithMcpLimit(server.name).includes(
+                        formData.entityId,
+                      );
                     return (
                       <SelectItem
                         key={server.id}
@@ -238,13 +212,16 @@ function McpLimitInlineForm({
           </div>
 
           <div className="flex items-center gap-2">
-            <Label htmlFor="windowMs" className="text-sm whitespace-nowrap">
+            <Label
+              htmlFor="windowSeconds"
+              className="text-sm whitespace-nowrap"
+            >
               Window
             </Label>
             <Select
-              value={formData.windowMs}
+              value={formData.windowSeconds}
               onValueChange={(value) =>
-                setFormData({ ...formData, windowMs: value })
+                setFormData({ ...formData, windowSeconds: value })
               }
             >
               <SelectTrigger className="w-36">
@@ -272,7 +249,7 @@ function McpLimitInlineForm({
               type="text"
               value={
                 formData.limitValue
-                  ? parseInt(formData.limitValue, 10).toLocaleString()
+                  ? Number.parseInt(formData.limitValue, 10).toLocaleString()
                   : ""
               }
               onChange={(e) => {
@@ -314,12 +291,10 @@ function McpLimitRow({
   onSave,
   onCancel,
   onDelete,
-  teams,
+  profiles,
   mcpServers,
-  getEntityName,
-  hasOrganizationMcpLimit,
-  getTeamsWithMcpLimits,
-  organizationId,
+  getProfileName,
+  getProfilesWithMcpLimit,
 }: {
   limit: LimitData;
   isEditing: boolean;
@@ -327,12 +302,10 @@ function McpLimitRow({
   onSave: (data: archestraApiTypes.CreateLimitData["body"]) => void;
   onCancel: () => void;
   onDelete: () => void;
-  teams: TeamData[];
+  profiles: ProfileData[];
   mcpServers: CatalogItem[];
-  getEntityName: (limit: LimitData) => string;
-  hasOrganizationMcpLimit: (mcpServerName?: string) => boolean;
-  getTeamsWithMcpLimits: (mcpServerName?: string) => string[];
-  organizationId: string;
+  getProfileName: (limit: LimitData) => string;
+  getProfilesWithMcpLimit: (mcpServerName?: string) => string[];
 }) {
   if (isEditing) {
     return (
@@ -340,16 +313,14 @@ function McpLimitRow({
         initialData={limit}
         onSave={onSave}
         onCancel={onCancel}
-        teams={teams}
+        profiles={profiles}
         mcpServers={mcpServers}
-        hasOrganizationMcpLimit={hasOrganizationMcpLimit}
-        getTeamsWithMcpLimits={getTeamsWithMcpLimits}
-        organizationId={organizationId}
+        getProfilesWithMcpLimit={getProfilesWithMcpLimit}
       />
     );
   }
 
-  const mcpUsage = (limit as LimitData & { mcpUsage?: number }).mcpUsage ?? 0;
+  const mcpUsage = (limit.mcpUsage as number | undefined) ?? 0;
   const percentage = (mcpUsage / limit.limitValue) * 100;
   let status: UsageStatus = "safe";
   if (percentage >= 90) status = "danger";
@@ -375,13 +346,13 @@ function McpLimitRow({
         </Badge>
       </td>
       <td className="p-4 text-sm text-muted-foreground">
-        {getEntityName(limit)}
+        {getProfileName(limit)}
       </td>
       <td className="p-4 text-sm text-muted-foreground">
         {limit.mcpServerName || "-"}
       </td>
       <td className="p-4 text-sm text-muted-foreground">
-        {limit.windowMs ? formatWindowMs(limit.windowMs) : "-"}
+        {limit.windowSeconds ? formatWindowSeconds(limit.windowSeconds) : "-"}
       </td>
       <td className="p-4">
         <div className="space-y-1">
@@ -458,49 +429,27 @@ export default function McpRateLimitsPage() {
     limitType: "mcp_server_calls",
   });
   const { data: mcpServers = [] } = useInternalMcpCatalog();
-  const { data: teams = [] } = useTeams();
-  const { data: organizationDetails } = useOrganization();
+  const { data: profiles = [] } = useProfiles();
 
   const deleteLimit = useDeleteLimit();
   const createLimit = useCreateLimit();
   const updateLimit = useUpdateLimit();
 
-  const hasOrganizationMcpLimit = useCallback(
-    (mcpServerName?: string) => {
-      return limits.some(
-        (limit) =>
-          limit.entityType === "organization" &&
-          limit.mcpServerName === mcpServerName,
-      );
-    },
-    [limits],
-  );
-
-  const getTeamsWithMcpLimits = useCallback(
+  const getProfilesWithMcpLimit = useCallback(
     (mcpServerName?: string) => {
       return limits
-        .filter(
-          (limit) =>
-            limit.entityType === "team" &&
-            limit.mcpServerName === mcpServerName,
-        )
+        .filter((limit) => limit.mcpServerName === mcpServerName)
         .map((limit) => limit.entityId);
     },
     [limits],
   );
 
-  const getEntityName = useCallback(
+  const getProfileName = useCallback(
     (limit: LimitData) => {
-      if (limit.entityType === "team") {
-        const team = teams.find((t) => t.id === limit.entityId);
-        return team?.name || "Unknown Team";
-      }
-      if (limit.entityType === "organization") {
-        return "The whole organization";
-      }
-      return limit.entityId;
+      const profile = profiles.find((p) => p.id === limit.entityId);
+      return profile?.name || limit.entityId;
     },
-    [teams],
+    [profiles],
   );
 
   const handleCreate = useCallback(
@@ -547,8 +496,9 @@ export default function McpRateLimitsPage() {
             <div>
               <CardTitle className="text-xl">MCP Rate Limits</CardTitle>
               <CardDescription>
-                Rate limits for MCP server tool calls. Limits use a sliding
-                window to control the number of calls within a time period.
+                Rate limits for MCP server tool calls per profile. Limits use a
+                sliding window to control the number of calls within a time
+                period.
               </CardDescription>
             </div>
             <PermissionButton
@@ -577,7 +527,7 @@ export default function McpRateLimitsPage() {
               <TableHeader>
                 <TableRow>
                   <TableHead>Status</TableHead>
-                  <TableHead>Applied to</TableHead>
+                  <TableHead>Profile</TableHead>
                   <TableHead>MCP Server</TableHead>
                   <TableHead>Window</TableHead>
                   <TableHead>Usage</TableHead>
@@ -589,11 +539,9 @@ export default function McpRateLimitsPage() {
                   <McpLimitInlineForm
                     onSave={handleCreate}
                     onCancel={handleCancel}
-                    teams={teams}
+                    profiles={profiles}
                     mcpServers={mcpServers}
-                    hasOrganizationMcpLimit={hasOrganizationMcpLimit}
-                    getTeamsWithMcpLimits={getTeamsWithMcpLimits}
-                    organizationId={organizationDetails?.id || ""}
+                    getProfilesWithMcpLimit={getProfilesWithMcpLimit}
                   />
                 )}
                 {limits.length === 0 && !isAdding ? (
@@ -619,12 +567,10 @@ export default function McpRateLimitsPage() {
                       onSave={(data) => handleUpdate(limit.id, data)}
                       onCancel={handleCancel}
                       onDelete={() => handleDelete(limit.id)}
-                      teams={teams}
+                      profiles={profiles}
                       mcpServers={mcpServers}
-                      getEntityName={getEntityName}
-                      hasOrganizationMcpLimit={hasOrganizationMcpLimit}
-                      getTeamsWithMcpLimits={getTeamsWithMcpLimits}
-                      organizationId={organizationDetails?.id || ""}
+                      getProfileName={getProfileName}
+                      getProfilesWithMcpLimit={getProfilesWithMcpLimit}
                     />
                   ))
                 )}

@@ -74117,6 +74117,12 @@
                         "type": "string",
                         "maxLength": 255
                       },
+                      "windowSeconds": {
+                        "nullable": true,
+                        "type": "integer",
+                        "minimum": -2147483648,
+                        "maximum": 2147483647
+                      },
                       "model": {
                         "nullable": true,
                         "type": "array",
@@ -74163,6 +74169,9 @@
                           ],
                           "additionalProperties": false
                         }
+                      },
+                      "mcpUsage": {
+                        "type": "number"
                       }
                     },
                     "required": [
@@ -74173,6 +74182,7 @@
                       "limitValue",
                       "mcpServerName",
                       "toolName",
+                      "windowSeconds",
                       "lastCleanup",
                       "createdAt",
                       "updatedAt"
@@ -74441,6 +74451,12 @@
                     "type": "string",
                     "maxLength": 255
                   },
+                  "windowSeconds": {
+                    "nullable": true,
+                    "type": "integer",
+                    "minimum": -2147483648,
+                    "maximum": 2147483647
+                  },
                   "model": {
                     "nullable": true,
                     "type": "array",
@@ -74510,6 +74526,12 @@
                       "type": "string",
                       "maxLength": 255
                     },
+                    "windowSeconds": {
+                      "nullable": true,
+                      "type": "integer",
+                      "minimum": -2147483648,
+                      "maximum": 2147483647
+                    },
                     "model": {
                       "nullable": true,
                       "type": "array",
@@ -74539,6 +74561,7 @@
                     "limitValue",
                     "mcpServerName",
                     "toolName",
+                    "windowSeconds",
                     "lastCleanup",
                     "createdAt",
                     "updatedAt"
@@ -74827,6 +74850,12 @@
                       "type": "string",
                       "maxLength": 255
                     },
+                    "windowSeconds": {
+                      "nullable": true,
+                      "type": "integer",
+                      "minimum": -2147483648,
+                      "maximum": 2147483647
+                    },
                     "model": {
                       "nullable": true,
                       "type": "array",
@@ -74856,6 +74885,7 @@
                     "limitValue",
                     "mcpServerName",
                     "toolName",
+                    "windowSeconds",
                     "lastCleanup",
                     "createdAt",
                     "updatedAt"
@@ -75123,6 +75153,12 @@
                     "type": "string",
                     "maxLength": 255
                   },
+                  "windowSeconds": {
+                    "nullable": true,
+                    "type": "integer",
+                    "minimum": -2147483648,
+                    "maximum": 2147483647
+                  },
                   "model": {
                     "nullable": true,
                     "type": "array",
@@ -75197,6 +75233,12 @@
                       "type": "string",
                       "maxLength": 255
                     },
+                    "windowSeconds": {
+                      "nullable": true,
+                      "type": "integer",
+                      "minimum": -2147483648,
+                      "maximum": 2147483647
+                    },
                     "model": {
                       "nullable": true,
                       "type": "array",
@@ -75226,6 +75268,7 @@
                     "limitValue",
                     "mcpServerName",
                     "toolName",
+                    "windowSeconds",
                     "lastCleanup",
                     "createdAt",
                     "updatedAt"

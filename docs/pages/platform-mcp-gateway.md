@@ -82,7 +82,7 @@ See [MCP Authentication](/docs/mcp-authentication) for more details.
 
 ## MCP Rate Limits
 
-MCP Gateway supports rate limiting per MCP server or per individual tool. Rate limits use a sliding window counter and can be scoped to an organization or team.
+MCP Gateway supports rate limiting per MCP server or per individual tool. Rate limits use a sliding window counter and are configured per profile (agent or MCP gateway).
 
 ### Limit Types
 
@@ -93,7 +93,7 @@ MCP Gateway supports rate limiting per MCP server or per individual tool. Rate l
 
 Go to **MCP & Tools > MCP Rate Limits** to create limits. Each limit requires:
 
-- **Entity** — organization (applies to all agents) or a specific team
+- **Profile** — the agent or MCP gateway the limit applies to
 - **MCP Server** — which server the limit applies to
 - **Window** — time window (1 minute, 1 hour, 1 day, 1 week, or 1 month)
 - **Max calls** — maximum number of calls allowed within the window
@@ -106,7 +106,7 @@ Limits are checked before each tool execution. When a limit is exceeded, the too
 Rate limit exceeded for MCP server 'github': 100 calls per 1 hour. Try again in approximately 1423 seconds.
 ```
 
-Multiple limits can apply to the same call (e.g., both an organization-level and team-level limit). All applicable limits are checked — the first exceeded limit triggers the rejection.
+Multiple limits can apply to the same call (e.g., both a server-level and tool-level limit). All applicable limits are checked — the first exceeded limit triggers the rejection.
 
 ### Monitoring
 

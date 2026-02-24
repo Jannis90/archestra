@@ -24,14 +24,14 @@ export const LimitTypeSchema = z.enum([
 export type LimitType = z.infer<typeof LimitTypeSchema>;
 
 /**
- * Common rate limit window presets in milliseconds
+ * Common rate limit window presets in seconds
  */
-export const RateLimitWindowMs = {
-  OneMinute: 60_000,
-  OneHour: 3_600_000,
-  OneDay: 86_400_000,
-  OneWeek: 604_800_000,
-  OneMonth: 2_592_000_000,
+export const RateLimitWindowSeconds = {
+  OneMinute: 60,
+  OneHour: 3_600,
+  OneDay: 86_400,
+  OneWeek: 604_800,
+  OneMonth: 2_592_000,
 } as const;
 
 /**
@@ -66,7 +66,7 @@ export const CreateLimitSchema = InsertLimitSchema.omit({
   updatedAt: true,
 }).refine(
   (data) => {
-    // Validation: mcp_server_calls requires mcpServerName, windowMs, and should not have model
+    // Validation: mcp_server_calls requires mcpServerName, windowSeconds, and should not have model
     if (data.limitType === "mcp_server_calls") {
       if (!data.mcpServerName) {
         return false;
@@ -74,11 +74,11 @@ export const CreateLimitSchema = InsertLimitSchema.omit({
       if (data.model) {
         return false;
       }
-      if (!data.windowMs || data.windowMs <= 0) {
+      if (!data.windowSeconds || data.windowSeconds <= 0) {
         return false;
       }
     }
-    // Validation: tool_calls requires mcpServerName, toolName, windowMs, and should not have model
+    // Validation: tool_calls requires mcpServerName, toolName, windowSeconds, and should not have model
     if (data.limitType === "tool_calls") {
       if (!data.mcpServerName || !data.toolName) {
         return false;
@@ -86,7 +86,7 @@ export const CreateLimitSchema = InsertLimitSchema.omit({
       if (data.model) {
         return false;
       }
-      if (!data.windowMs || data.windowMs <= 0) {
+      if (!data.windowSeconds || data.windowSeconds <= 0) {
         return false;
       }
     }

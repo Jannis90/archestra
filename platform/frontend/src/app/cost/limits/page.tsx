@@ -672,7 +672,6 @@ export default function LimitsPage() {
           actualUsage = 0;
         }
       } else {
-        // MCP server calls and tool calls limits are not currently tracked
         actualUsage = 0;
       }
 

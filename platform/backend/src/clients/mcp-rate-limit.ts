@@ -1,17 +1,15 @@
-import { inArray } from "drizzle-orm";
 import { isRateLimited, type RateLimitEntry } from "@/agents/utils";
 import { type AllowedCacheKey, CacheKey, cacheManager } from "@/cache-manager";
-import db, { schema } from "@/database";
 import logger from "@/logging";
-import { AgentTeamModel, LimitModel } from "@/models";
+import { LimitModel } from "@/models";
 import { reportMcpRateLimitRejection } from "@/observability/metrics/mcp";
 import type { Limit } from "@/types";
 
 /**
  * Check MCP rate limits for a tool call before execution.
  *
- * Checks limits in priority order: agent → team → organization,
- * for both mcp_server_calls and tool_calls limit types.
+ * Looks up limits directly on the agent (profile/MCP gateway) for both
+ * mcp_server_calls and tool_calls limit types.
  *
  * @returns null if allowed, or an error message string if rate-limited
  */
@@ -23,63 +21,15 @@ export async function checkMcpRateLimits(params: {
   const { agentId, mcpServerName, toolName } = params;
 
   try {
-    // Get agent's teams
-    const agentTeamIds = await AgentTeamModel.getTeamsForAgent(agentId);
-
-    // Resolve organization ID from teams
-    let organizationId: string | null = null;
-    if (agentTeamIds.length > 0) {
-      const teams = await db
-        .select({ organizationId: schema.teamsTable.organizationId })
-        .from(schema.teamsTable)
-        .where(inArray(schema.teamsTable.id, agentTeamIds))
-        .limit(1);
-      if (teams.length > 0) {
-        organizationId = teams[0].organizationId;
-      }
-    }
-
-    // Collect all applicable limits: agent-level, team-level, organization-level
-    const applicableLimits: Limit[] = [];
-
-    // 1. Agent-level limits
+    // Fetch all limits for this agent in a single query
     const agentLimits = await LimitModel.findAll("agent", agentId);
-    applicableLimits.push(...agentLimits);
-
-    // 2. Team-level limits
-    for (const teamId of agentTeamIds) {
-      const teamLimits = await LimitModel.findAll("team", teamId);
-      applicableLimits.push(...teamLimits);
-    }
-
-    // 3. Organization-level limits
-    if (organizationId) {
-      const orgLimits = await LimitModel.findAll(
-        "organization",
-        organizationId,
-      );
-      applicableLimits.push(...orgLimits);
-    }
 
     // Filter to only MCP-related limits that match this server/tool
-    const mcpLimits = applicableLimits.filter((limit) => {
-      if (
-        limit.limitType === "mcp_server_calls" &&
-        limit.mcpServerName === mcpServerName &&
-        limit.windowMs
-      ) {
-        return true;
-      }
-      if (
-        limit.limitType === "tool_calls" &&
-        limit.mcpServerName === mcpServerName &&
-        limit.toolName === toolName &&
-        limit.windowMs
-      ) {
-        return true;
-      }
-      return false;
-    });
+    const mcpLimits = filterMatchingMcpLimits(
+      agentLimits,
+      mcpServerName,
+      toolName,
+    );
 
     if (mcpLimits.length === 0) {
       return null;
@@ -89,7 +39,8 @@ export async function checkMcpRateLimits(params: {
     for (const limit of mcpLimits) {
       const cacheKey =
         `${CacheKey.McpRateLimit}-${limit.id}` as AllowedCacheKey;
-      const windowMs = limit.windowMs as number; // Guaranteed non-null by filter above
+      const windowSeconds = limit.windowSeconds as number; // Guaranteed non-null by filter
+      const windowMs = windowSeconds * 1000;
 
       const rateLimited = await isRateLimited(cacheKey, {
         windowMs,
@@ -104,7 +55,7 @@ export async function checkMcpRateLimits(params: {
           : windowMs;
         const remainingSeconds = Math.ceil(remainingMs / 1000);
 
-        const windowDescription = formatWindowMs(windowMs);
+        const windowDescription = formatWindowSeconds(windowSeconds);
         const limitTarget =
           limit.limitType === "tool_calls"
             ? `tool '${toolName}' on MCP server '${mcpServerName}'`
@@ -113,7 +64,7 @@ export async function checkMcpRateLimits(params: {
         // Report metric
         reportMcpRateLimitRejection({
           agentId,
-          agentName: agentId, // Use agentId as agentName for metrics to avoid extra DB query
+          agentName: agentId,
           mcpServerName,
           toolName,
           limitType: limit.limitType,
@@ -127,7 +78,6 @@ export async function checkMcpRateLimits(params: {
             mcpServerName,
             toolName,
             limitType: limit.limitType,
-            entityType: limit.entityType,
           },
           `MCP rate limit exceeded for ${limitTarget}`,
         );
@@ -159,9 +109,33 @@ export async function getMcpUsageForLimit(limitId: string): Promise<number> {
 
 // --- Internal helpers ---
 
-function formatWindowMs(windowMs: number): string {
-  const seconds = windowMs / 1000;
-  if (seconds < 60) return `${seconds} seconds`;
+function filterMatchingMcpLimits(
+  limits: Limit[],
+  mcpServerName: string,
+  toolName: string,
+): Limit[] {
+  return limits.filter((limit) => {
+    if (
+      limit.limitType === "mcp_server_calls" &&
+      limit.mcpServerName === mcpServerName &&
+      limit.windowSeconds
+    ) {
+      return true;
+    }
+    if (
+      limit.limitType === "tool_calls" &&
+      limit.mcpServerName === mcpServerName &&
+      limit.toolName === toolName &&
+      limit.windowSeconds
+    ) {
+      return true;
+    }
+    return false;
+  });
+}
+
+function formatWindowSeconds(seconds: number): string {
+  if (seconds < 60) return `${seconds} second${seconds !== 1 ? "s" : ""}`;
   const minutes = seconds / 60;
   if (minutes < 60) return `${minutes} minute${minutes !== 1 ? "s" : ""}`;
   const hours = minutes / 60;

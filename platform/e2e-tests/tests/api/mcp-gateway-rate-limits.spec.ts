@@ -59,7 +59,7 @@ test.describe("MCP Gateway - Rate Limits", () => {
     request,
   }) => {
     const limitThreshold = 2;
-    const windowMs = 60_000; // 1 minute
+    const windowSeconds = 60; // 1 minute
 
     // Step 1: Create an mcp_server_calls rate limit with a low threshold
     const createLimitResponse = await makeApiRequest({
@@ -72,7 +72,7 @@ test.describe("MCP Gateway - Rate Limits", () => {
         limitType: "mcp_server_calls",
         limitValue: limitThreshold,
         mcpServerName: ARCHESTRA_MCP_SERVER_NAME,
-        windowMs,
+        windowSeconds,
       },
     });
     expect(createLimitResponse.status()).toBe(200);
@@ -152,7 +152,7 @@ test.describe("MCP Gateway - Rate Limits", () => {
     request,
   }) => {
     const limitThreshold = 2;
-    const windowMs = 60_000; // 1 minute
+    const windowSeconds = 60; // 1 minute
 
     // Step 1: Create a tool_calls rate limit targeting the specific whoami tool
     const createLimitResponse = await makeApiRequest({
@@ -166,7 +166,7 @@ test.describe("MCP Gateway - Rate Limits", () => {
         limitValue: limitThreshold,
         mcpServerName: ARCHESTRA_MCP_SERVER_NAME,
         toolName: WHOAMI_TOOL_NAME,
-        windowMs,
+        windowSeconds,
       },
     });
     expect(createLimitResponse.status()).toBe(200);
@@ -262,7 +262,7 @@ test.describe("MCP Gateway - Rate Limits", () => {
     request,
   }) => {
     const limitThreshold = 5;
-    const windowMs = 60_000; // 1 minute
+    const windowSeconds = 60; // 1 minute
 
     // Step 1: Create an mcp_server_calls rate limit
     const createLimitResponse = await makeApiRequest({
@@ -275,7 +275,7 @@ test.describe("MCP Gateway - Rate Limits", () => {
         limitType: "mcp_server_calls",
         limitValue: limitThreshold,
         mcpServerName: ARCHESTRA_MCP_SERVER_NAME,
-        windowMs,
+        windowSeconds,
       },
     });
     expect(createLimitResponse.status()).toBe(200);

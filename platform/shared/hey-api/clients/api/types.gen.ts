@@ -20788,6 +20788,7 @@ export type GetLimitsResponses = {
         limitValue: number;
         mcpServerName: string | null;
         toolName: string | null;
+        windowSeconds: number | null;
         model?: Array<string> | null;
         lastCleanup: string | null;
         createdAt: string;
@@ -20798,6 +20799,7 @@ export type GetLimitsResponses = {
             tokensOut: number;
             cost: number;
         }>;
+        mcpUsage?: number;
     }>;
 };
 
@@ -20811,6 +20813,7 @@ export type CreateLimitData = {
         limitValue: number;
         mcpServerName?: string | null;
         toolName?: string | null;
+        windowSeconds?: number | null;
         model?: Array<string> | null;
         lastCleanup?: unknown;
     };
@@ -20890,6 +20893,7 @@ export type CreateLimitResponses = {
         limitValue: number;
         mcpServerName: string | null;
         toolName: string | null;
+        windowSeconds: number | null;
         model?: Array<string> | null;
         lastCleanup: string | null;
         createdAt: string;
@@ -21058,6 +21062,7 @@ export type GetLimitResponses = {
         limitValue: number;
         mcpServerName: string | null;
         toolName: string | null;
+        windowSeconds: number | null;
         model?: Array<string> | null;
         lastCleanup: string | null;
         createdAt: string;
@@ -21075,6 +21080,7 @@ export type UpdateLimitData = {
         limitValue?: number;
         mcpServerName?: string | null;
         toolName?: string | null;
+        windowSeconds?: number | null;
         model?: Array<string> | null;
         lastCleanup?: unknown;
     };
@@ -21156,6 +21162,7 @@ export type UpdateLimitResponses = {
         limitValue: number;
         mcpServerName: string | null;
         toolName: string | null;
+        windowSeconds: number | null;
         model?: Array<string> | null;
         lastCleanup: string | null;
         createdAt: string;

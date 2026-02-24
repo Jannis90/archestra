@@ -1,5 +1,5 @@
 import { vi } from "vitest";
-import { AgentTeamModel, LimitModel } from "@/models";
+import { LimitModel } from "@/models";
 import { beforeEach, describe, expect, test } from "@/test";
 
 // Track call counts per cache key for rate limit simulation
@@ -80,15 +80,8 @@ describe("checkMcpRateLimits", () => {
 
   test("returns null when server-level limit is not exceeded", async ({
     makeAgent,
-    makeOrganization,
-    makeUser,
-    makeTeam,
   }) => {
-    const org = await makeOrganization();
-    const user = await makeUser();
-    const team = await makeTeam(org.id, user.id);
-    const agent = await makeAgent({ organizationId: org.id });
-    await AgentTeamModel.assignTeamsToAgent(agent.id, [team.id]);
+    const agent = await makeAgent({ name: "Agent With Limit" });
 
     // Create a server-level limit: 10 calls per minute
     await LimitModel.create({
@@ -97,7 +90,7 @@ describe("checkMcpRateLimits", () => {
       limitType: "mcp_server_calls",
       limitValue: 10,
       mcpServerName: "test-server",
-      windowMs: 60_000,
+      windowSeconds: 60,
     });
 
     // First call should be allowed
@@ -112,15 +105,8 @@ describe("checkMcpRateLimits", () => {
 
   test("returns error string when server-level limit is exceeded", async ({
     makeAgent,
-    makeOrganization,
-    makeUser,
-    makeTeam,
   }) => {
-    const org = await makeOrganization();
-    const user = await makeUser();
-    const team = await makeTeam(org.id, user.id);
-    const agent = await makeAgent({ organizationId: org.id });
-    await AgentTeamModel.assignTeamsToAgent(agent.id, [team.id]);
+    const agent = await makeAgent({ name: "Agent With Low Limit" });
 
     // Create a server-level limit: 2 calls per minute
     await LimitModel.create({
@@ -129,7 +115,7 @@ describe("checkMcpRateLimits", () => {
       limitType: "mcp_server_calls",
       limitValue: 2,
       mcpServerName: "test-server",
-      windowMs: 60_000,
+      windowSeconds: 60,
     });
 
     // First two calls count (allowed)
@@ -159,15 +145,8 @@ describe("checkMcpRateLimits", () => {
 
   test("returns error string when tool-level limit is exceeded", async ({
     makeAgent,
-    makeOrganization,
-    makeUser,
-    makeTeam,
   }) => {
-    const org = await makeOrganization();
-    const user = await makeUser();
-    const team = await makeTeam(org.id, user.id);
-    const agent = await makeAgent({ organizationId: org.id });
-    await AgentTeamModel.assignTeamsToAgent(agent.id, [team.id]);
+    const agent = await makeAgent({ name: "Agent With Tool Limit" });
 
     // Create a tool-level limit: 1 call per hour
     await LimitModel.create({
@@ -177,7 +156,7 @@ describe("checkMcpRateLimits", () => {
       limitValue: 1,
       mcpServerName: "test-server",
       toolName: "dangerous-tool",
-      windowMs: 3_600_000,
+      windowSeconds: 3_600,
     });
 
     // First call counts (allowed)
@@ -202,108 +181,43 @@ describe("checkMcpRateLimits", () => {
     expect(result).toContain("1 calls per");
   });
 
-  test("organization-level limit applies across all agents", async ({
-    makeAgent,
-    makeOrganization,
-    makeUser,
-    makeTeam,
-  }) => {
-    const org = await makeOrganization();
-    const user = await makeUser();
-    const team = await makeTeam(org.id, user.id);
+  test("limits are scoped per agent", async ({ makeAgent }) => {
+    const agent1 = await makeAgent({ name: "Agent 1" });
+    const agent2 = await makeAgent({ name: "Agent 2" });
 
-    const agent1 = await makeAgent({ organizationId: org.id });
-    const agent2 = await makeAgent({ organizationId: org.id });
-    await AgentTeamModel.assignTeamsToAgent(agent1.id, [team.id]);
-    await AgentTeamModel.assignTeamsToAgent(agent2.id, [team.id]);
-
-    // Create an organization-level limit: 2 calls per minute
+    // Create a limit for agent1 only: 1 call per minute
     await LimitModel.create({
-      entityType: "organization",
-      entityId: org.id,
-      limitType: "mcp_server_calls",
-      limitValue: 2,
-      mcpServerName: "shared-server",
-      windowMs: 60_000,
-    });
-
-    // Agent 1 uses one call
-    const result1 = await checkMcpRateLimits({
-      agentId: agent1.id,
-      mcpServerName: "shared-server",
-      toolName: "some-tool",
-    });
-    expect(result1).toBeNull();
-
-    // Agent 2 uses one call
-    const result2 = await checkMcpRateLimits({
-      agentId: agent2.id,
-      mcpServerName: "shared-server",
-      toolName: "some-tool",
-    });
-    expect(result2).toBeNull();
-
-    // Both agents share the org limit, so the third call from either agent
-    // hits the same org limit ID. However, since each agent resolves the
-    // same org limit, the counter is per-limit-ID, so the third call should be blocked.
-    const result3 = await checkMcpRateLimits({
-      agentId: agent1.id,
-      mcpServerName: "shared-server",
-      toolName: "some-tool",
-    });
-    expect(result3).not.toBeNull();
-    expect(result3).toContain("Rate limit exceeded");
-  });
-
-  test("team-level limit only applies to agents in that team", async ({
-    makeAgent,
-    makeOrganization,
-    makeUser,
-    makeTeam,
-  }) => {
-    const org = await makeOrganization();
-    const user = await makeUser();
-    const teamA = await makeTeam(org.id, user.id, { name: "Team A" });
-    const teamB = await makeTeam(org.id, user.id, { name: "Team B" });
-
-    const agentInTeamA = await makeAgent({ organizationId: org.id });
-    const agentInTeamB = await makeAgent({ organizationId: org.id });
-    await AgentTeamModel.assignTeamsToAgent(agentInTeamA.id, [teamA.id]);
-    await AgentTeamModel.assignTeamsToAgent(agentInTeamB.id, [teamB.id]);
-
-    // Create a team-level limit for Team A only: 1 call per minute
-    await LimitModel.create({
-      entityType: "team",
-      entityId: teamA.id,
+      entityType: "agent",
+      entityId: agent1.id,
       limitType: "mcp_server_calls",
       limitValue: 1,
       mcpServerName: "test-server",
-      windowMs: 60_000,
+      windowSeconds: 60,
     });
 
-    // Agent in Team A uses one call (allowed)
+    // Agent1 uses one call (allowed)
     await checkMcpRateLimits({
-      agentId: agentInTeamA.id,
+      agentId: agent1.id,
       mcpServerName: "test-server",
       toolName: "some-tool",
     });
 
-    // Agent in Team A is now rate-limited
-    const resultA = await checkMcpRateLimits({
-      agentId: agentInTeamA.id,
+    // Agent1 is now rate-limited
+    const result1 = await checkMcpRateLimits({
+      agentId: agent1.id,
       mcpServerName: "test-server",
       toolName: "some-tool",
     });
-    expect(resultA).not.toBeNull();
-    expect(resultA).toContain("Rate limit exceeded");
+    expect(result1).not.toBeNull();
+    expect(result1).toContain("Rate limit exceeded");
 
-    // Agent in Team B is NOT rate-limited (no limit configured for Team B)
-    const resultB = await checkMcpRateLimits({
-      agentId: agentInTeamB.id,
+    // Agent2 is NOT rate-limited (no limit configured for it)
+    const result2 = await checkMcpRateLimits({
+      agentId: agent2.id,
       mcpServerName: "test-server",
       toolName: "some-tool",
     });
-    expect(resultB).toBeNull();
+    expect(result2).toBeNull();
   });
 
   test("error message format includes limit value, window description, and retry seconds", async ({
@@ -318,7 +232,7 @@ describe("checkMcpRateLimits", () => {
       limitType: "mcp_server_calls",
       limitValue: 1,
       mcpServerName: "test-server",
-      windowMs: 3_600_000,
+      windowSeconds: 3_600,
     });
 
     // First call counts (allowed)
@@ -355,7 +269,7 @@ describe("checkMcpRateLimits", () => {
       limitType: "mcp_server_calls",
       limitValue: 1,
       mcpServerName: "server-A",
-      windowMs: 60_000,
+      windowSeconds: 60,
     });
 
     // Calling server-B should not be rate-limited
@@ -381,7 +295,7 @@ describe("checkMcpRateLimits", () => {
       limitValue: 1,
       mcpServerName: "test-server",
       toolName: "tool-A",
-      windowMs: 60_000,
+      windowSeconds: 60,
     });
 
     // Use up the limit for tool-A
@@ -409,9 +323,7 @@ describe("checkMcpRateLimits", () => {
   });
 
   test("returns null on error (fail-open behavior)", async () => {
-    // Agent with no teams and no limits - this exercises the normal code path
-    // For a true error scenario, we rely on the try/catch in checkMcpRateLimits
-    // The function should return null and allow the request even if something goes wrong
+    // Agent with no limits - the function should return null
     const result = await checkMcpRateLimits({
       agentId: "nonexistent-agent-id",
       mcpServerName: "test-server",
@@ -441,7 +353,7 @@ describe("getMcpUsageForLimit", () => {
       limitType: "mcp_server_calls",
       limitValue: 100,
       mcpServerName: "test-server",
-      windowMs: 60_000,
+      windowSeconds: 60,
     });
 
     // Manually populate the in-memory counter to simulate usage

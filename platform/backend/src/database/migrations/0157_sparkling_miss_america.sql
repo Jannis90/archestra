@@ -1,1 +1,0 @@
-ALTER TABLE "limits" ADD COLUMN "window_seconds" integer;

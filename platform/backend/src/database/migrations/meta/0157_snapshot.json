@@ -1,5 +1,5 @@
 {
-  "id": "6af4a55a-01ce-4101-8385-c8fd324041f6",
+  "id": "d332a46c-7c78-41a9-a2e1-b88df68645f0",
   "prevId": "e4642a3e-78e7-4bc8-83ec-b0f56fe0742b",
   "version": "7",
   "dialect": "postgresql",
@@ -2894,12 +2894,6 @@
         "tool_name": {
           "name": "tool_name",
           "type": "varchar(255)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "window_seconds": {
-          "name": "window_seconds",
-          "type": "integer",
           "primaryKey": false,
           "notNull": false
         },
